@@ -1,0 +1,20 @@
+{
+  "session_id": "378fa81f",
+  "model_version": "v1",
+  "expires_at": "2026-05-20T11:41:47.584916+00:00",
+  "allowed_clients": {
+    "node_0": {
+      "token": "3ff89303671d9d839458e269126aeb17"
+    },
+    "node_1": {
+      "token": "de21f1caeae8ae1a0dc1da710f915e81"
+    }
+  },
+  "config": {
+    "num-server-rounds": 3,
+    "learning-rate": 0.1,
+    "batch-size": 32,
+    "local-epochs": 1,
+    "fraction-evaluate": 0.5
+  }
+}
