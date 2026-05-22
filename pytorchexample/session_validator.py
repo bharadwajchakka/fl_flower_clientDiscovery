@@ -2,7 +2,7 @@
 
 The server calls run_validation_round() once before training starts.
 Every connected node receives a 'query' message; only nodes that reply with
-a matching client_id/token/session_id are admitted to the training rounds.
+a matching port/token/session_id are admitted to the training rounds.
 Rejected nodes receive an explicit rejection notice so they can log and exit
 cleanly instead of hanging indefinitely.
 """
@@ -19,7 +19,7 @@ def load_session_config(path: str = "session_config.json") -> dict:
     """Load and minimally validate session_config.json."""
     with open(path) as f:
         config = json.load(f)
-    required = {"session_id", "allowed_clients", "config"}
+    required = {"session_id", "allowed_ports", "config"}
     missing = required - config.keys()
     if missing:
         raise ValueError(f"session_config.json missing keys: {missing}")
@@ -40,11 +40,11 @@ def _check_expiry(session_config: dict) -> None:
 def _validate_identity(
     identity: ConfigRecord,
     expected_session_id: str,
-    allowed_clients: dict,
+    allowed_ports: dict,
 ) -> tuple[bool, str]:
     """Return (is_valid, reason) after checking the identity record."""
     try:
-        client_id = str(identity["client_id"])
+        port = str(identity["port"])
         token = str(identity["token"])
         reply_session = str(identity["session_id"])
     except KeyError as exc:
@@ -52,10 +52,10 @@ def _validate_identity(
 
     if reply_session != expected_session_id:
         return False, f"session_id mismatch (got '{reply_session}')"
-    if client_id not in allowed_clients:
-        return False, f"'{client_id}' is not in the allowed-client list"
-    if token != allowed_clients[client_id]["token"]:
-        return False, f"invalid token for '{client_id}'"
+    if port not in allowed_ports:
+        return False, f"port '{port}' is not in the allowed-ports list"
+    if token != allowed_ports[port]["token"]:
+        return False, f"invalid token for port '{port}'"
     return True, "ok"
 
 
@@ -81,7 +81,7 @@ def _send_rejection_notices(
         "config": ConfigRecord({
             "session_id": session_id,
             "query_type": "rejected",
-            "reason": "client not in the session allowed-client list",
+            "reason": "port not in the session allowed-ports list",
         })
     })
     messages = [
@@ -102,14 +102,14 @@ def run_validation_round(
 ) -> set[int]:
     """Send a 'query' message to every connected node and return validated IDs.
 
-    Only nodes that reply with a correct client_id/token/session_id pair
-    (matching session_config['allowed_clients']) are included in the result.
+    Only nodes that reply with a correct port/token/session_id pair
+    (matching session_config['allowed_ports']) are included in the result.
     Rejected nodes receive an explicit 'rejected' query so they can log it.
     """
     _check_expiry(session_config)
 
     session_id = session_config["session_id"]
-    allowed_clients = session_config["allowed_clients"]
+    allowed_ports = session_config["allowed_ports"]
 
     node_ids = list(grid.get_node_ids())
     if not node_ids:
@@ -147,13 +147,13 @@ def run_validation_round(
             print(f"[validator] Node {src}: missing 'identity' in reply, rejected")
             continue
 
-        is_valid, reason = _validate_identity(identity, session_id, allowed_clients)
-        client_id = str(identity.get("client_id", "<unknown>"))
+        is_valid, reason = _validate_identity(identity, session_id, allowed_ports)
+        port = str(identity.get("port", "<unknown>"))
         if is_valid:
             validated.add(src)
-            print(f"[validator] Node {src} ({client_id}): ACCEPTED")
+            print(f"[validator] Node {src} (port {port}): ACCEPTED")
         else:
-            print(f"[validator] Node {src} ({client_id}): REJECTED — {reason}")
+            print(f"[validator] Node {src} (port {port}): REJECTED — {reason}")
 
     rejected = set(node_ids) - validated
     _send_rejection_notices(grid, rejected, session_id)

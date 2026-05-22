@@ -16,7 +16,7 @@ from pathlib import Path
 
 
 def generate_session_config(
-    num_clients: int = 2,
+    allowed_ports: list = None,
     num_rounds: int = 3,
     model_version: str = "v1",
     learning_rate: float = 0.1,
@@ -25,27 +25,29 @@ def generate_session_config(
     fraction_evaluate: float = 0.5,
     session_ttl_minutes: int = 120,
 ) -> dict:
-    """Generate a session configuration with per-client tokens.
+    """Generate a session configuration with per-port tokens.
 
-    Client IDs follow the convention node_0, node_1, ... node_{N-1} so they
-    map directly to Flower simulation partition IDs.  In a real deployment,
-    client IDs would come from an identity registry.
+    Allowed ports are the clientappio-api ports (9094, 9095, 9096, etc).
+    Each port gets a unique token. SuperNodes connecting on these ports are allowed.
     """
+    if allowed_ports is None:
+        allowed_ports = [9094, 9095]
+
     session_id = uuid.uuid4().hex[:8]
     expires_at = (
         datetime.now(timezone.utc) + timedelta(minutes=session_ttl_minutes)
     ).isoformat()
 
-    allowed_clients = {
-        f"node_{i}": {"token": secrets.token_hex(16)}
-        for i in range(num_clients)
+    allowed_ports_dict = {
+        str(port): {"token": secrets.token_hex(16)}
+        for port in allowed_ports
     }
 
     return {
         "session_id": session_id,
         "model_version": model_version,
         "expires_at": expires_at,
-        "allowed_clients": allowed_clients,
+        "allowed_ports": allowed_ports_dict,
         "config": {
             "num-server-rounds": num_rounds,
             "learning-rate": learning_rate,
@@ -62,21 +64,23 @@ def write_session_config(config: dict, path: str = "session_config.json") -> Non
     print(f"[orchestrator] Session config written to {path}")
     print(f"[orchestrator] Session ID : {config['session_id']}")
     print(f"[orchestrator] Expires at : {config['expires_at']}")
-    print(f"[orchestrator] Clients    : {list(config['allowed_clients'].keys())}")
+    print(f"[orchestrator] Allowed ports : {list(config['allowed_ports'].keys())}")
     print(f"[orchestrator] Rounds     : {config['config']['num-server-rounds']}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate FL session config")
-    parser.add_argument("--clients", type=int, default=2, help="Number of clients")
+    parser.add_argument("--ports", type=str, default="9094,9095",
+                       help="Comma-separated list of allowed ports (e.g., 9094,9095)")
     parser.add_argument("--rounds", type=int, default=3, help="Training rounds")
     parser.add_argument("--lr", type=float, default=0.1, help="Learning rate")
     parser.add_argument("--ttl", type=int, default=120, help="Session TTL in minutes")
     parser.add_argument("--out", default="session_config.json", help="Output path")
     args = parser.parse_args()
 
+    allowed_ports = [int(p.strip()) for p in args.ports.split(",")]
     config = generate_session_config(
-        num_clients=args.clients,
+        allowed_ports=allowed_ports,
         num_rounds=args.rounds,
         learning_rate=args.lr,
         session_ttl_minutes=args.ttl,
